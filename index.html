@@ -13,7 +13,7 @@ html, body {
   font-family: Arial, sans-serif;
 }
 
-/* WRAPPER aby boli boxy vedľa seba */
+/* WRAPPER */
 #wrapper {
   position: absolute;
   top: 30%;
@@ -49,14 +49,15 @@ html, body {
   padding: 10px;
 }
 
-/* MAP IMAGE */
-#mapImage {
+/* MAP */
+#mapFrame {
   width: 300px;
   height: 300px;
+  border: 0;
   border-radius: 8px;
 }
 
-/* PULSE */
+/* ANIMATION */
 .show {
   animation: pulse 2s infinite;
 }
@@ -90,7 +91,7 @@ html, body {
   </div>
 
   <div id="mapBox">
-    <img id="mapImage" src="">
+    <iframe id="mapFrame"></iframe>
   </div>
 </div>
 
@@ -127,7 +128,7 @@ function checkEarthquakes() {
     });
 }
 
-// TYPEWRITER
+/* TYPEWRITER */
 function typeWriter(el, text, speed) {
   el.innerHTML = "";
   var i = 0;
@@ -148,18 +149,26 @@ function typeWriter(el, text, speed) {
   write();
 }
 
-/* MAP UPDATE */
+/* MAP UPDATE (FIXED VERSION) */
 function updateMap(lat, lon) {
   var mapBox = document.getElementById("mapBox");
-  var mapImg = document.getElementById("mapImage");
+  var mapFrame = document.getElementById("mapFrame");
 
-  // OpenStreetMap static
-  var url = "https://staticmap.openstreetmap.de/staticmap.php?center=" 
-            + lat + "," + lon + 
-            "&zoom=6&size=300x300&markers=" 
-            + lat + "," + lon + ",red-pushpin";
+  var offset = 0.2; // zoom (nižšie = bližšie)
 
-  mapImg.src = url;
+  var bbox = 
+    (lon - offset) + "," + 
+    (lat - offset) + "," + 
+    (lon + offset) + "," + 
+    (lat + offset);
+
+  var url = "https://www.openstreetmap.org/export/embed.html?bbox=" 
+            + bbox + 
+            "&layer=mapnik&marker=" 
+            + lat + "," + lon;
+
+  mapFrame.src = url;
+
   mapBox.style.display = "block";
   mapBox.className = "show";
 }
@@ -206,7 +215,7 @@ function showAlert(event) {
     details.innerHTML = detailText.replace(/\n/g, "<br>");
   }, 400);
 
-  // MAP UPDATE
+  // MAP
   updateMap(lat, lon);
 
   try {
