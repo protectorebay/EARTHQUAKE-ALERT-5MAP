@@ -31,7 +31,7 @@ html, body {
   color: white;
   padding: 25px 40px;
   border-radius: 12px;
-  font-size: 22px;
+  font-size: 24px;
   text-align: center;
 
   border: 2px solid red;
@@ -41,6 +41,7 @@ html, body {
 /* MAP BOX */
 #mapBox {
   display: none;
+  position: relative;
 
   background: rgba(0, 0, 0, 0.75);
   border-radius: 12px;
@@ -51,10 +52,42 @@ html, body {
 
 /* MAP */
 #mapFrame {
-  width: 300px;
-  height: 300px;
+  width: 320px;
+  height: 320px;
   border: 0;
   border-radius: 8px;
+}
+
+/* EPICENTER OVERLAY */
+#epicenter {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* RING ANIMATION (jemná) */
+.ring {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(255, 0, 0, 0.7);
+  border-radius: 50%;
+  animation: shockwave 2s ease-out forwards;
+}
+
+@keyframes shockwave {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(6);
+    opacity: 0;
+  }
 }
 
 /* ANIMATION */
@@ -68,10 +101,12 @@ html, body {
   100% { box-shadow: 0 0 10px red; }
 }
 
+/* TIME AGO */
 #timeAgo {
-  margin-top: 10px;
-  font-size: 14px;
-  color: #ccc;
+  margin-top: 12px;
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffffff;
 }
 
 #details {
@@ -92,6 +127,7 @@ html, body {
 
   <div id="mapBox">
     <iframe id="mapFrame"></iframe>
+    <div id="epicenter"></div>
   </div>
 </div>
 
@@ -149,12 +185,12 @@ function typeWriter(el, text, speed) {
   write();
 }
 
-/* MAP UPDATE (FIXED VERSION) */
+/* MAP UPDATE - TOPO */
 function updateMap(lat, lon) {
   var mapBox = document.getElementById("mapBox");
   var mapFrame = document.getElementById("mapFrame");
 
-  var offset = 0.2; // zoom (nižšie = bližšie)
+  var offset = 0.3;
 
   var bbox = 
     (lon - offset) + "," + 
@@ -164,13 +200,31 @@ function updateMap(lat, lon) {
 
   var url = "https://www.openstreetmap.org/export/embed.html?bbox=" 
             + bbox + 
-            "&layer=mapnik&marker=" 
+            "&layer=opentopomap&marker=" 
             + lat + "," + lon;
 
   mapFrame.src = url;
+  mapFrame.style.filter = "none";
 
   mapBox.style.display = "block";
   mapBox.className = "show";
+}
+
+/* EPICENTER ANIMATION */
+function triggerShockwave() {
+  var container = document.getElementById("epicenter");
+
+  for (let i = 0; i < 3; i++) {
+    setTimeout(() => {
+      var ring = document.createElement("div");
+      ring.className = "ring";
+      container.appendChild(ring);
+
+      setTimeout(() => {
+        ring.remove();
+      }, 2000);
+    }, i * 400);
+  }
 }
 
 function showAlert(event) {
@@ -215,8 +269,10 @@ function showAlert(event) {
     details.innerHTML = detailText.replace(/\n/g, "<br>");
   }, 400);
 
-  // MAP
   updateMap(lat, lon);
+
+  /* ← NOVÁ ANIMÁCIA */
+  triggerShockwave();
 
   try {
     alertSound.currentTime = 0;
