@@ -114,11 +114,6 @@ html, body {
   font-size: 13px;
   color: #aaa;
 }
-
-/* 🔥 FORCE BOLD FOR DEPTH LINE */
-#details b {
-  font-weight: bold;
-}
 </style>
 </head>
 <body>
@@ -190,7 +185,7 @@ function typeWriter(el, text, speed) {
   write();
 }
 
-/* MAP UPDATE */
+/* MAP UPDATE (DARK MODE) */
 function updateMap(lat, lon) {
   var mapBox = document.getElementById("mapBox");
   var mapFrame = document.getElementById("mapFrame");
@@ -209,7 +204,9 @@ function updateMap(lat, lon) {
             + lat + "," + lon;
 
   mapFrame.src = url;
-  mapFrame.style.filter = "none";
+
+  // 🔥 DARK THEME
+  mapFrame.style.filter = "invert(90%) hue-rotate(180deg) brightness(0.8) contrast(1.2)";
 
   mapBox.style.display = "block";
   mapBox.className = "show";
@@ -259,7 +256,6 @@ function showAlert(event) {
   var mainText =
 "⚠️ NEW EARTHQUAKE\n\n📍 " + place + "\n\n💥 Magnitude: " + mag;
 
-  /* 🔥 Depth zostáva bold (už bolo, ale nechávam explicitne) */
   var detailText =
 "<b>GPS: " + lat.toFixed(3) + ", " + lon.toFixed(3) + "</b>\n" +
 "<b>Depth: " + depth.toFixed(1) + " km</b>\n" +
