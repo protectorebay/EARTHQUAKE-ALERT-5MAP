@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <title>Earthquake Monitor</title>
 
+<!-- LEAFLET -->
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+/>
+
 <style>
 html, body {
   margin: 0;
@@ -47,6 +53,7 @@ html, body {
   border-radius: 12px;
   border: 2px solid red;
   box-shadow: 0 0 20px red;
+
   padding: 10px;
 }
 
@@ -56,6 +63,37 @@ html, body {
   height: 320px;
   border: 0;
   border-radius: 8px;
+  overflow: hidden;
+}
+
+/* DARK MAP
+   Filter ONLY the map tiles.
+   Leaflet controls and attribution remain normal.
+*/
+#mapFrame .leaflet-tile-pane {
+  filter: invert(90%) hue-rotate(180deg) brightness(0.8) contrast(1.2);
+}
+
+/* LEAFLET MAP */
+.leaflet-container {
+  background: #111;
+  border-radius: 8px;
+}
+
+/* LEAFLET ATTRIBUTION */
+.leaflet-control-attribution {
+  font-size: 9px !important;
+  background: rgba(0, 0, 0, 0.65) !important;
+  color: #aaa !important;
+}
+
+.leaflet-control-attribution a {
+  color: #aaa !important;
+}
+
+/* REMOVE DEFAULT FOCUS OUTLINE */
+.leaflet-container:focus {
+  outline: none;
 }
 
 /* EPICENTER OVERLAY */
@@ -67,15 +105,40 @@ html, body {
   height: 20px;
   transform: translate(-50%, -50%);
   pointer-events: none;
+  z-index: 1000;
 }
 
-/* RING ANIMATION (jemná) */
+/* EPICENTER CENTER DOT */
+.epicenter-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+
+  left: 50%;
+  top: 50%;
+
+  transform: translate(-50%, -50%);
+
+  background: red;
+  border-radius: 50%;
+
+  box-shadow:
+    0 0 5px red,
+    0 0 10px red,
+    0 0 15px red;
+}
+
+/* RING ANIMATION */
 .ring {
   position: absolute;
+
   width: 20px;
   height: 20px;
+
   border: 2px solid rgba(255, 0, 0, 0.7);
+
   border-radius: 50%;
+
   animation: shockwave 2s ease-out forwards;
 }
 
@@ -84,6 +147,7 @@ html, body {
     transform: scale(1);
     opacity: 0.8;
   }
+
   100% {
     transform: scale(6);
     opacity: 0;
@@ -96,9 +160,17 @@ html, body {
 }
 
 @keyframes pulse {
-  0%   { box-shadow: 0 0 10px red; }
-  50%  { box-shadow: 0 0 30px red; }
-  100% { box-shadow: 0 0 10px red; }
+  0% {
+    box-shadow: 0 0 10px red;
+  }
+
+  50% {
+    box-shadow: 0 0 30px red;
+  }
+
+  100% {
+    box-shadow: 0 0 10px red;
+  }
 }
 
 /* TIME AGO */
@@ -109,6 +181,7 @@ html, body {
   color: #ffffff;
 }
 
+/* DETAILS */
 #details {
   margin-top: 10px;
   font-size: 13px;
@@ -116,9 +189,11 @@ html, body {
 }
 </style>
 </head>
+
 <body>
 
 <div id="wrapper">
+
   <div id="alert">
     <div id="content"></div>
     <div id="details"></div>
@@ -126,180 +201,587 @@ html, body {
   </div>
 
   <div id="mapBox">
-    <iframe id="mapFrame"></iframe>
-    <div id="epicenter"></div>
+
+    <!-- LEAFLET MAP -->
+    <div id="mapFrame"></div>
+
+    <!-- EPICENTER ANIMATION -->
+    <div id="epicenter">
+      <div class="epicenter-dot"></div>
+    </div>
+
   </div>
+
 </div>
 
+<!-- LEAFLET -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
 <script>
-var API_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson";
-var ALERT_SOUND_URL = "https://github.com/protectorebay/Earth/raw/refs/heads/main/earth.MP3";
+
+var API_URL =
+  "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson";
+
+var ALERT_SOUND_URL =
+  "https://github.com/protectorebay/Earth/raw/refs/heads/main/earth.MP3";
+
+
+/* =========================
+   ALERT SOUND
+========================= */
 
 var alertSound = new Audio(ALERT_SOUND_URL);
 alertSound.volume = 1.0;
+
+
+/* =========================
+   VARIABLES
+========================= */
 
 var lastEventId = null;
 var eventTime = null;
 var timerInterval = null;
 
+var earthquakeMap = null;
+var earthquakeMarker = null;
+
+
+/* =========================
+   INITIALIZE MAP
+========================= */
+
+function initializeMap() {
+
+  earthquakeMap = L.map("mapFrame", {
+    zoomControl: false,
+    attributionControl: true,
+    dragging: false,
+    scrollWheelZoom: false,
+    doubleClickZoom: false,
+    boxZoom: false,
+    keyboard: false,
+    touchZoom: false
+  });
+
+  /*
+   * OPENSTREETMAP TILES
+   */
+  L.tileLayer(
+    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }
+  ).addTo(earthquakeMap);
+
+}
+
+
+/* =========================
+   CHECK EARTHQUAKES
+========================= */
+
 function checkEarthquakes() {
+
   fetch(API_URL)
-    .then(function(res) { return res.json(); })
+
+    .then(function(res) {
+      return res.json();
+    })
+
     .then(function(data) {
 
-      if (!data || !data.features || data.features.length === 0) return;
+      if (!data ||
+          !data.features ||
+          data.features.length === 0) {
+        return;
+      }
 
       var latest = data.features[0];
 
-      if (!latest || !latest.id) return;
+      if (!latest || !latest.id) {
+        return;
+      }
 
       if (latest.id !== lastEventId) {
+
         lastEventId = latest.id;
+
         showAlert(latest);
       }
 
     })
+
     .catch(function(err) {
+
       console.log("API error:", err);
+
     });
+
 }
 
-/* TYPEWRITER */
+
+/* =========================
+   TYPEWRITER
+========================= */
+
 function typeWriter(el, text, speed) {
+
   el.innerHTML = "";
+
   var i = 0;
 
   function write() {
+
     if (i < text.length) {
+
       var c = text.charAt(i);
+
       if (c === "\n") {
+
         el.innerHTML += "<br>";
+
       } else {
+
         el.innerHTML += c;
+
       }
+
       i++;
+
       setTimeout(write, speed);
     }
+
   }
 
   write();
+
 }
 
-/* MAP UPDATE (DARK MODE) */
+
+/* =========================
+   UPDATE MAP
+========================= */
+
 function updateMap(lat, lon) {
+
   var mapBox = document.getElementById("mapBox");
-  var mapFrame = document.getElementById("mapFrame");
 
-  var offset = 0.3;
-
-  var bbox = 
-    (lon - offset) + "," + 
-    (lat - offset) + "," + 
-    (lon + offset) + "," + 
-    (lat + offset);
-
-  var url = "https://www.openstreetmap.org/export/embed.html?bbox=" 
-            + bbox + 
-            "&layer=mapnik&marker=" 
-            + lat + "," + lon;
-
-  mapFrame.src = url;
-
-  // 🔥 DARK THEME
-  mapFrame.style.filter = "invert(90%) hue-rotate(180deg) brightness(0.8) contrast(1.2)";
-
+  /*
+   * SHOW MAP
+   */
   mapBox.style.display = "block";
   mapBox.className = "show";
+
+
+  /*
+   * SAFETY CHECK
+   */
+  if (!earthquakeMap) {
+    initializeMap();
+  }
+
+
+  /*
+   * CENTER MAP
+   *
+   * Zoom 6 gives a useful regional view.
+   */
+  earthquakeMap.setView(
+    [lat, lon],
+    6,
+    {
+      animate: false
+    }
+  );
+
+
+  /*
+   * REMOVE OLD MARKER
+   */
+  if (earthquakeMarker) {
+
+    earthquakeMap.removeLayer(
+      earthquakeMarker
+    );
+
+  }
+
+
+  /*
+   * CREATE RED EPICENTER MARKER
+   */
+  earthquakeMarker = L.circleMarker(
+    [lat, lon],
+    {
+      radius: 7,
+
+      color: "#ff0000",
+
+      weight: 3,
+
+      opacity: 1,
+
+      fillColor: "#ff0000",
+
+      fillOpacity: 1
+    }
+  ).addTo(earthquakeMap);
+
+
+  /*
+   * MAKE SURE LEAFLET KNOWS
+   * THAT THE MAP IS NOW VISIBLE.
+   */
+  setTimeout(function() {
+
+    earthquakeMap.invalidateSize();
+
+  }, 100);
+
 }
 
-/* EPICENTER ANIMATION */
-function triggerShockwave() {
-  var container = document.getElementById("epicenter");
 
+/* =========================
+   EPICENTER SHOCKWAVE
+========================= */
+
+function triggerShockwave() {
+
+  var container =
+    document.getElementById("epicenter");
+
+
+  /*
+   * REMOVE EXISTING RINGS
+   */
+  container
+    .querySelectorAll(".ring")
+    .forEach(function(ring) {
+
+      ring.remove();
+
+    });
+
+
+  /*
+   * CREATE 3 SHOCKWAVES
+   */
   for (let i = 0; i < 3; i++) {
-    setTimeout(() => {
-      var ring = document.createElement("div");
+
+    setTimeout(function() {
+
+      var ring =
+        document.createElement("div");
+
       ring.className = "ring";
+
       container.appendChild(ring);
 
-      setTimeout(() => {
+
+      /*
+       * REMOVE AFTER ANIMATION
+       */
+      setTimeout(function() {
+
         ring.remove();
+
       }, 2000);
+
     }, i * 400);
+
   }
+
 }
+
+
+/* =========================
+   SHOW EARTHQUAKE ALERT
+========================= */
 
 function showAlert(event) {
-  var alertBox = document.getElementById("alert");
-  var content = document.getElementById("content");
-  var details = document.getElementById("details");
+
+  var alertBox =
+    document.getElementById("alert");
+
+  var content =
+    document.getElementById("content");
+
+  var details =
+    document.getElementById("details");
+
 
   var props = event.properties;
+
   var coords = event.geometry.coordinates;
 
-  if (!props || !coords) return;
 
-  var place = props.place || "Unknown";
-  var mag = props.mag;
-  if (mag === null || mag === undefined) mag = "?";
+  if (!props || !coords) {
+    return;
+  }
 
-  var depth = coords[2] || 0;
-  var lat = coords[1];
-  var lon = coords[0];
 
-  var type = props.type || "earthquake";
+  /*
+   * BASIC DATA
+   */
 
-  eventTime = props.time;
+  var place =
+    props.place || "Unknown";
 
-  var utc = new Date(eventTime).toUTCString();
+
+  var mag =
+    props.mag;
+
+  if (mag === null ||
+      mag === undefined) {
+
+    mag = "?";
+
+  }
+
+
+  var depth =
+    coords[2] || 0;
+
+
+  var lat =
+    coords[1];
+
+
+  var lon =
+    coords[0];
+
+
+  var type =
+    props.type || "earthquake";
+
+
+  /*
+   * EVENT TIME
+   */
+
+  eventTime =
+    props.time;
+
+
+  var utc =
+    new Date(eventTime).toUTCString();
+
+
+  /*
+   * MAIN TEXT
+   */
 
   var mainText =
-"⚠️ NEW EARTHQUAKE\n\n📍 " + place + "\n\n💥 Magnitude: " + mag;
+    "⚠️ NEW EARTHQUAKE\n\n" +
+    "📍 " + place +
+    "\n\n" +
+    "💥 Magnitude: " + mag;
+
+
+  /*
+   * DETAILS
+   */
 
   var detailText =
-"<b>GPS: " + lat.toFixed(3) + ", " + lon.toFixed(3) + "</b>\n" +
-"<b>Depth: " + depth.toFixed(1) + " km</b>\n" +
-"<b>Type: " + type + "</b>\n" +
-"<b>UTC: " + utc + "</b>";
+    "<b>GPS: " +
+    lat.toFixed(3) +
+    ", " +
+    lon.toFixed(3) +
+    "</b>\n" +
 
-  alertBox.style.display = "block";
-  alertBox.className = "show";
+    "<b>Depth: " +
+    depth.toFixed(1) +
+    " km</b>\n" +
 
-  typeWriter(content, mainText, 15);
+    "<b>Type: " +
+    type +
+    "</b>\n" +
+
+    "<b>UTC: " +
+    utc +
+    "</b>";
+
+
+  /*
+   * SHOW ALERT
+   */
+
+  alertBox.style.display =
+    "block";
+
+  alertBox.className =
+    "show";
+
+
+  /*
+   * TYPEWRITER
+   */
+
+  typeWriter(
+    content,
+    mainText,
+    15
+  );
+
+
+  /*
+   * DETAILS
+   */
 
   setTimeout(function() {
-    details.innerHTML = detailText.replace(/\n/g, "<br>");
+
+    details.innerHTML =
+      detailText.replace(
+        /\n/g,
+        "<br>"
+      );
+
   }, 400);
 
-  updateMap(lat, lon);
+
+  /*
+   * UPDATE MAP
+   */
+
+  updateMap(
+    lat,
+    lon
+  );
+
+
+  /*
+   * SHOCKWAVE
+   */
+
   triggerShockwave();
 
-  try {
-    alertSound.currentTime = 0;
-    alertSound.play();
-  } catch (e) {}
 
-  if (timerInterval) clearInterval(timerInterval);
+  /*
+   * SOUND
+   */
+
+  try {
+
+    alertSound.currentTime = 0;
+
+    alertSound.play();
+
+  }
+
+  catch (e) {
+
+    console.log(
+      "Audio error:",
+      e
+    );
+
+  }
+
+
+  /*
+   * RESET TIMER
+   */
+
+  if (timerInterval) {
+
+    clearInterval(
+      timerInterval
+    );
+
+  }
+
+
   updateTimeAgo();
-  timerInterval = setInterval(updateTimeAgo, 1000);
+
+
+  timerInterval =
+    setInterval(
+      updateTimeAgo,
+      1000
+    );
+
 }
+
+
+/* =========================
+   TIME AGO
+========================= */
 
 function updateTimeAgo() {
-  if (!eventTime) return;
 
-  var now = Date.now();
-  var diff = Math.floor((now - eventTime) / 1000);
+  if (!eventTime) {
+    return;
+  }
 
-  var minutes = Math.floor(diff / 60);
-  var seconds = diff % 60;
 
-  if (seconds < 10) seconds = "0" + seconds;
-  if (minutes < 10) minutes = "0" + minutes;
+  var now =
+    Date.now();
 
-  document.getElementById("timeAgo").innerText = minutes + ":" + seconds + " ago";
+
+  var diff =
+    Math.floor(
+      (now - eventTime) / 1000
+    );
+
+
+  var minutes =
+    Math.floor(
+      diff / 60
+    );
+
+
+  var seconds =
+    diff % 60;
+
+
+  if (seconds < 10) {
+
+    seconds =
+      "0" + seconds;
+
+  }
+
+
+  if (minutes < 10) {
+
+    minutes =
+      "0" + minutes;
+
+  }
+
+
+  document
+    .getElementById("timeAgo")
+    .innerText =
+      minutes +
+      ":" +
+      seconds +
+      " ago";
+
 }
 
-setInterval(checkEarthquakes, 60000);
+
+/* =========================
+   START
+========================= */
+
+initializeMap();
+
+
+/*
+ * CHECK EVERY 60 SECONDS
+ */
+setInterval(
+  checkEarthquakes,
+  60000
+);
+
+
+/*
+ * FIRST CHECK IMMEDIATELY
+ */
 checkEarthquakes();
 
 </script>
